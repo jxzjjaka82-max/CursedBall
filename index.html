@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cursed Ball - Infinity Mobile PRO</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; touch-action: manipulation; }
+        body {
+            margin:0;
+            overflow:hidden;
+            background:#050505; /* Черный фон для "рамок" (letterboxing) */
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            user-select:none;
+            -webkit-user-select:none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Магия центровки: Холст всегда сохраняет пропорции 16:9 и вписывается в экран */
+        canvas {
+            display:block;
+            background: radial-gradient(circle at center, #1a2a4a 0%, #0a0f1e 100%);
+            width: 100vw;
+            height: 100vh;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            object-position: center;
+        }
+
+        .ui {
+            position:absolute; top:0; left:0; width:100%; height:100%;
+            display:flex; flex-direction:column; justify-content:center; align-items:center;
+            color:white; z-index:10; text-shadow:1px 1px 3px rgba(0,0,0,0.8);
+            background: rgba(10, 15, 30, 0.85);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .hidden { display:none !important; }
+
+        button {
+            padding: 16px 24px;
+            margin: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #3a3a3a, #1a1a1a);
+            color: white;
+            border: 2px solid #ffaa44;
+            border-radius: 16px;
+            font-weight: bold;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(255, 170, 68, 0.2);
+            width: 85%;
+            max-width: 320px;
+        }
+        button:hover, button:active {
+            background: linear-gradient(135deg, #ffaa44, #ff8800);
+            color: #000;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255, 170, 68, 0.4);
+        }
+
+        .info-text { text-align: center; margin-bottom: 20px; padding: 0 15px; }
+        .info-text h1 { font-size: clamp(28px, 8vw, 40px); margin-bottom: 10px; color: #ffaa44;}
+        .info-text h2 { font-size: clamp(16px, 4vw, 24px); margin-bottom: 5px; }
+
+        #pauseBtn {
+            position:absolute; top:15px; right:15px;
+            padding:10px 15px; z-index:20; background:rgba(0,0,0,0.6);
+            font-size:16px; border-radius:12px; border: 1px solid #aaa;
+            width: auto; margin: 0; box-shadow: none;
+        }
+
+        #splash {
+            position:fixed; top:0; left:0; width:100%; height:100%;
+            background:#000; display:flex; justify-content:center; align-items:center;
+            font-size: clamp(35px, 8vw, 80px); font-weight:bold; color:#ffaa44;
+            z-index:999; transition:opacity 0.8s ease-out; text-align: center;
+        }
+
+        .level-info {
+            position:absolute; top:15px; left:15px;
+            background:rgba(0,0,0,0.7); padding:8px 16px;
+            border-radius:12px; color:#ffaa00; font-weight:bold;
+            font-size:16px; z-index:20; border: 1px solid #444;
+        }
+
+        .shop-panel, .craft-panel {
+            background:rgba(20, 20, 25, 0.95);
+            padding:20px; border-radius:24px; border:2px solid gold;
+            width: 95%; max-width: 600px; max-height: 80vh;
+            overflow-y: auto; display: flex; flex-direction: column; align-items: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+        .shop-panel::-webkit-scrollbar, .craft-panel::-webkit-scrollbar { width: 8px; }
+        .shop-panel::-webkit-scrollbar-track, .craft-panel::-webkit-scrollbar-track { background: #111; border-radius: 10px; }
+        .shop-panel::-webkit-scrollbar-thumb, .craft-panel::-webkit-scrollbar-thumb { background: #ffaa44; border-radius: 10px; }
+
+        .skins-list { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin:15px 0; width: 100%; }
+
+        .skin-card {
+            background: linear-gradient(180deg, #333, #222);
+            padding:10px; border-radius:16px; text-align:center;
+            cursor:pointer; border:2px solid #555; width: calc(33% - 10px); min-width: 85px; max-width: 110px;
+            transition:0.1s; display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .skin-card:active { transform:scale(0.95); }
+        .skin-card .emoji { font-size:36px; margin-bottom: 5px; }
+        .skin-card .name { font-size:11px; margin-top:auto; line-height: 1.2; font-weight: bold; }
+        .skin-card .price { color:gold; font-size:14px; font-weight: bold; margin-top: 5px; background: rgba(0,0,0,0.4); border-radius: 8px; padding: 2px;}
+
+        .rarity-common { border-color: #888; }
+        .rarity-rare { border-color: #44aaff; box-shadow: 0 0 10px rgba(68,170,255,0.2); }
+        .rarity-epic { border-color: #aa44ff; box-shadow: 0 0 10px rgba(170,68,255,0.3); }
+        .rarity-legendary { border-color: gold; box-shadow: 0 0 15px rgba(255,215,0,0.5); background: linear-gradient(180deg, #4a3a1a, #2a2a1a); }
+
+        .my-skin-item {
+            background:#2c2c2c; padding:10px 15px; border-radius:20px;
+            display:flex; align-items: center; gap: 8px; margin:5px;
+            cursor:pointer; font-size:16px; border: 2px solid transparent; width: 90%;
+        }
+        .my-skin-item.equipped { background: linear-gradient(135deg, #2a4a2a, #1a3a1a); }
+
+        .craft-slot { background:#3a2a2a; padding:10px; border-radius:12px; margin:5px; display:inline-block; font-size: 20px; border: 2px solid #555;}
+
+        .coins-display {
+            font-size:24px; font-weight: bold; background:rgba(0,0,0,0.6);
+            padding:10px 25px; border-radius:40px; margin:15px;
+            display:inline-block; border: 1px solid gold; box-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+        }
+
+        .back-btn { background:#555; border-color: #777; margin-top: 20px; }
+        .credits { position:absolute; bottom:10px; width: 100%; text-align:center; font-size:11px; color:rgba(255,255,255,0.4); z-index:20; pointer-events: none;}
+
+        .modal-overlay {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center;
+            z-index: 100; flex-direction: column;
+        }
+        .modal-box {
+            background: linear-gradient(180deg, #2a2a3a, #1a1a2a);
+            padding: 30px 20px; border-radius: 24px; text-align: center;
+            border: 2px solid #ffaa44; box-shadow: 0 10px 50px rgba(0,0,0,0.9);
+            width: 90%; max-width: 400px;
+        }
+        .modal-box h2 { font-size: 26px; margin-bottom: 15px; color: white; }
+        .modal-box p { font-size: 16px; margin-bottom: 25px; color: #ddd; white-space: pre-line;}
+        .modal-btn-container { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+        .modal-btn-container button { width: auto; flex-grow: 1; padding: 14px 10px; font-size: 14px;}
+
+    </style>
+</head>
+<body>
+
+<div id="splash">🎱 CURSED BALL<br><span style="font-size:20px; color:#888;">PRO EDITION</span></div>
+
+<div id="menu" class="ui">
+    <div class="info-text">
+        <h1>🎮 Cursed Ball</h1>
+    </div>
+    <div class="coins-display">💰 Монеты: <span id="coinsUI">0</span></div>
+    <button id="startBtn">🚀 СТАРТ</button>
+    <button id="shopBtn">🛒 МАГАЗИН СКИНОВ</button>
+    <button id="craftBtn">🛠️ КРАФТ (3 → 1)</button>
+    <button id="mySkinsBtn">👕 МОИ СКИНЫ</button>
+</div>
+
+<div id="shopScene" class="ui hidden">
+    <h2>🛒 МАГАЗИН СКИНОВ</h2>
+    <div class="shop-panel">
+        <div class="coins-display" style="margin: 0 0 15px 0; font-size: 20px;">💰 <span id="shopCoins">0</span></div>
+        <div class="skins-list" id="shopSkinsList"></div>
+        <button class="back-btn" onclick="setScene('menu')">← НАЗАД В МЕНЮ</button>
+    </div>
+</div>
+
+<div id="craftScene" class="ui hidden">
+    <h2>🛠️ КРАФТ СКИНОВ</h2>
+    <div class="craft-panel">
+        <p style="text-align:center; color:#ddd; margin-bottom:10px; font-size:14px;">🎲 Выбери 3 любых скина, чтобы скрафтить 1 новый случайный (шанс на легу!)</p>
+        <div id="craftSelectedArea" style="min-height:90px; background:#1a1a1a; border-radius:16px; padding:15px; width:100%; text-align:center; border:1px dashed #555;"></div>
+        <h3 style="margin-top:20px; text-align:center;">📦 Твои скины:</h3>
+        <div id="craftAvailableList" class="skins-list"></div>
+        <button class="back-btn" onclick="setScene('menu')">← НАЗАД В МЕНЮ</button>
+    </div>
+</div>
+
+<div id="mySkinsScene" class="ui hidden">
+    <h2>👕 ВЫБОР СКИНА</h2>
+    <div class="shop-panel">
+        <div id="mySkinsListFull" class="skins-list" style="flex-direction: column; align-items: stretch;"></div>
+        <button class="back-btn" onclick="setScene('menu')">← НАЗАД В МЕНЮ</button>
+    </div>
+</div>
+
+<button id="pauseBtn" class="hidden" onclick="pauseGame()">⏸ ПАУЗА</button>
+<div class="level-info hidden" id="levelInfo">Уровень 1</div>
+<div class="credits" id="creditsText">📱 Идеально для телефона | Тапай в любом месте для прыжка</div>
+
+<!-- Многофункциональное окно уведомлений -->
+<div id="customModal" class="modal-overlay hidden">
+    <div class="modal-box">
+        <h2 id="modalTitle">Заголовок</h2>
+        <p id="modalText">Текст сообщения</p>
+        <div id="modalBtnContainer" class="modal-btn-container"></div>
+    </div>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    // ФИКС ЦЕНТРОВКИ: Фиксированное логическое разрешение 16:9.
+    // CSS object-fit автоматически сожмет и отцентрирует это под экран мобилки!
+    canvas.width = 800;
+    canvas.height = 450;
+
+    // Звуковая система (генерируется кодом, без файлов)
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx;
+    function initAudio() { if (!audioCtx) audioCtx = new AudioContext(); }
+
+    function playSound(type) {
+        if (!audioCtx) return;
+        try {
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'jump') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'coin') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(1200, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.2);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+            } else if (type === 'death') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.3);
+                gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+            }
+        } catch(e) {}
+    }
+
+    (function() {
+        const splash = document.getElementById("splash");
+        setTimeout(() => {
+            splash.style.opacity = "0";
+            setTimeout(() => splash.style.display = "none", 800);
+        }, 1500);
+    })();
+
+    let scene = "menu", gameState = "play";
+    let coins = JSON.parse(localStorage.getItem("cb_coins") || "10");
+    let skins = JSON.parse(localStorage.getItem("cb_skins") || '["cat"]');
+    let equipped = localStorage.getItem("cb_equipped") || "cat";
+
+    let currentRunLevel = 1;
+    let gameMode = "ball";
+    let player = { x: 100, y: 290, vy: 0, onGround: true };
+    let camera = { x: 0 };
+    let trails = [];
+
+    // Настроено под фиксированное разрешение 800x450
+    let playerGravity = 0.6, currentSpeed = 4.0;
+    let shipGravity = 0.35, shipUpForce = -6.0;
+    let isRespawning = false, levelCompleted = false, currentLevelData = null;
+    let cursedBallMode = false, okupActive = false;
+    let doubleJumpAvailable = false, doubleJumpUsed = false, doubleJumpEffectTimer = 0;
+    let craftSelected = [];
+
+    const COIN_HITBOX = 30, SPIKE_HITBOX = 24, PORTAL_HITBOX = 40;
+
+    function saveData() {
+        localStorage.setItem("cb_coins", JSON.stringify(coins));
+        localStorage.setItem("cb_skins", JSON.stringify(skins));
+        localStorage.setItem("cb_equipped", equipped);
+    }
+    function updateUI() {
+        document.getElementById("coinsUI").innerText = coins;
+        if (document.getElementById("shopCoins")) document.getElementById("shopCoins").innerText = coins;
+    }
+    updateUI();
+    function addCoins(amount) { coins += amount; saveData(); updateUI(); }
+
+    function showModal(title, text, buttonsConfig) {
+        const modal = document.getElementById('customModal');
+        document.getElementById('modalTitle').innerText = title;
+        document.getElementById('modalText').innerText = text;
+
+        const container = document.getElementById('modalBtnContainer');
+        container.innerHTML = ''; // Очистка старых кнопок
+
+        // buttonsConfig - массив объектов [{text: "ОК", action: function}, ...]
+        buttonsConfig.forEach(cfg => {
+            let btn = document.createElement('button');
+            btn.innerText = cfg.text;
+            // Если кнопка "В МЕНЮ", сделаем её чуть темнее
+            if(cfg.text.includes("МЕНЮ")) btn.style.background = "linear-gradient(135deg, #444, #222)";
+
+            btn.onclick = () => {
+                initAudio();
+                modal.classList.add('hidden');
+                if (cfg.action) cfg.action();
+            };
+            container.appendChild(btn);
+        });
+
+        modal.classList.remove('hidden');
+    }
+
+    function generateAllSkins() {
+        const animals = ["🐱","🐶","🐭","🐹","🐰","🦊","🐻","🐼","🐨","🐯","🦁","🐮","🐷","🐸","🐵","🐔","🐧","🐦","🐴","🦄","🐝","🦋","🐞","🐟","🐠","🐡","🦈","🐙","🦑","🐬","🐳","🐋","🦀","🦞","🐪","🦒","🦘","🦙","🐘","🦬","🐎","🐖","🐑","🐫","🦧","🐒","🦍","🐓","🦃","🦅","🦆","🦢","🦉","🦩","🦚","🦜","🐉","🐲","🐊","🦎","🐍","🐢","🦖","🦕","👽","👾","🤖","🎃","😺","🦾","🧠","🍔","🍕","🌮","🍩","⚽","🏀","🏈","🎱","🔮","💎","👑"];
+        let list = [{id:"cat", name:"Обычный 🐱", emoji:"🐱", price:0, rarity: "common"}];
+        let prices = [10,20,30,50,75,100,150,200,300,500,750,1000,1500,2500,5000,10000];
+        for (let i = 1; i <= 300; i++) {
+            let emoji = animals[i % animals.length];
+            let priceIdx = Math.min(Math.floor(i / 20), prices.length - 1);
+
+            // Система редкости
+            let rarityCode = "common", tierName = "Обычный";
+            if (i >= 50 && i < 150) { rarityCode = "rare"; tierName = "Редкий"; }
+            else if (i >= 150 && i < 250) { rarityCode = "epic"; tierName = "Эпик"; }
+            else if (i >= 250) { rarityCode = "legendary"; tierName = "Легенда"; }
+
+            list.push({id:`skin_${i}`, name:`${tierName} ${emoji}`, emoji: emoji, price: prices[priceIdx] + (i%5)*5, rarity: rarityCode});
+        }
+        return list;
+    }
+    const fullSkinList = generateAllSkins();
+    const allSkins = {};
+    fullSkinList.forEach(s => { allSkins[s.id] = {name:s.name, emoji:s.emoji, price:s.price, rarity:s.rarity}; });
+
+    function generateProceduralLevel(levelNum) {
+        let seed = levelNum * 12345;
+        const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+
+        // Обучение
+        if (levelNum === 1) {
+            return {
+                id: 1, speed: 4.0, bgColor: "#1a2a3a", length: 1200, name: "ОБУЧЕНИЕ", mode: "ball",
+                spikes: [{x: 600, y: 350}], topSpikes: [], bombs: [], portals: [], narrowPassages: [],
+                coins: [{x: 600, y: 220, collected: false}, {x: 640, y: 220, collected: false}], isTraining: true
+            };
+        }
+
+        let isEven = (levelNum % 2 === 0);
+        let modeType = isEven ? "ship" : "ball";
+
+        let baseSpeed = Math.min(9.0, 3.8 + (levelNum * 0.1) + Math.sin(levelNum) * 0.3);
+        let levelLength = 1500 + levelNum * 60 + rnd() * 400;
+
+        let spikeDensity = Math.min(0.015, 0.003 + (levelNum * 0.0002));
+        let spikeCount = Math.floor(levelLength * spikeDensity);
+        let bombCount = Math.floor(levelNum / 5 + rnd() * 3);
+        let portalCount = (levelNum > 5 && rnd() > 0.6) ? 1 + Math.floor(rnd() * 2) : 0;
+        let narrowCount = (modeType === "ship" && levelNum > 3) ? 1 + Math.floor(rnd() * (levelNum/8)) : 0;
+
+        let hue = (levelNum * 25) % 360;
+        let bgColor = isEven ? `hsl(${hue}, 40%, 12%)` : `hsl(${hue}, 50%, 15%)`;
+
+        let spikes = [], topSpikes = [], bombs = [], narrowPassages = [], portals = [], coinsArr = [];
+
+        // 1. Препятствия
+        let lastX = 400;
+        for (let s = 0; s < spikeCount; s++) {
+            lastX += 150 + rnd() * 250;
+            if (lastX > levelLength - 200) break;
+            spikes.push({ x: lastX, y: 350 });
+            if (levelNum > 4 && rnd() > 0.5) topSpikes.push({ x: lastX + 100, y: 70 });
+        }
+        for (let b = 0; b < bombCount; b++) {
+            bombs.push({ x: 500 + rnd() * (levelLength - 800), y: 120 + rnd() * 150 });
+        }
+        if (modeType === "ship") {
+            let nX = 500;
+            for (let n = 0; n < narrowCount; n++) {
+                nX += 400 + rnd()*300;
+                if (nX < levelLength - 300) {
+                    narrowPassages.push({ x: nX, width: 90, gapY: 150 + rnd() * 100, gapHeight: Math.max(100, 180 - levelNum*2) });
+                }
+            }
+        }
+        for (let p = 0; p < portalCount; p++) {
+            portals.push({ x: 800 + rnd() * (levelLength - 1000), y: 200 + rnd() * 50, type: rnd() > 0.5 ? "speed" : "flip", active: true, used: false, boost: 1.3 });
+        }
+
+        // 2. УМНЫЕ МОНЕТЫ (Генерируются ТОЛЬКО там, где их можно собрать)
+        // Дуги над шипами
+        for (let s of spikes) {
+            if (rnd() > 0.4) {
+                coinsArr.push({x: s.x - 45, y: s.y - 80, collected: false});
+                coinsArr.push({x: s.x,      y: s.y - 120, collected: false});
+                coinsArr.push({x: s.x + 45, y: s.y - 80, collected: false});
+            }
+        }
+        // Линии в узких проходах (корабль)
+        for (let np of narrowPassages) {
+            coinsArr.push({x: np.x - 30, y: np.gapY, collected: false});
+            coinsArr.push({x: np.x,      y: np.gapY, collected: false});
+            coinsArr.push({x: np.x + 30, y: np.gapY, collected: false});
+        }
+        // Линии в пустых зонах
+        let allObstacles = [...spikes, ...narrowPassages].sort((a,b) => a.x - b.x);
+        let checkX = 300;
+        for (let obs of allObstacles) {
+            let gap = obs.x - checkX;
+            if (gap > 350) { // Если есть большая пустая зона
+                let coinY = modeType === "ball" ? (rnd() > 0.5 ? 310 : 200) : 120 + rnd()*150;
+                let startX = checkX + gap/2 - 45;
+                coinsArr.push({x: startX,      y: coinY, collected: false});
+                coinsArr.push({x: startX + 45, y: coinY, collected: false});
+                coinsArr.push({x: startX + 90, y: coinY, collected: false});
+            }
+            checkX = obs.x;
+        }
+
+        let names = ["ЛЕС","ПУСТЫНЯ","ВУЛКАН","ЛЁД","ГОРОД","НЕБО","АД","РАЙ","ТЬМА","КОСМОС","НЕОН","КИБЕР"];
+        return {
+            id: levelNum, speed: baseSpeed, bgColor: bgColor, length: levelLength,
+            name: isEven ? `🚀 ${names[levelNum % names.length]} ${levelNum}` : `⚽ ${names[levelNum % names.length]} ${levelNum}`,
+            mode: modeType, spikes, topSpikes, bombs, portals, narrowPassages, coins: coinsArr, isTraining: false
+        };
+    }
+
+    function loadLevel(levelNum) {
+        initAudio();
+        currentLevelData = generateProceduralLevel(levelNum);
+
+        player.x = 150; // Стабильная стартовая позиция
+        player.vy = 0;
+        trails = [];
+        doubleJumpAvailable = false;
+        doubleJumpUsed = false;
+        doubleJumpEffectTimer = 0;
+        currentSpeed = currentLevelData.speed;
+        gameMode = currentLevelData.mode;
+
+        if (gameMode === "ball") { player.onGround = true; player.y = 290; }
+        else { player.onGround = false; player.y = 200; }
+
+        cursedBallMode = (Math.random() < 0.05);
+        okupActive = (Math.random() < 0.08);
+        if (okupActive) currentSpeed *= 1.3;
+
+        levelCompleted = false; isRespawning = false; gameState = "play"; camera.x = 0;
+
+        document.getElementById("levelInfo").innerHTML = `Ур. ${levelNum} | ${currentLevelData.name}`;
+        document.getElementById("levelInfo").classList.remove("hidden");
+        document.getElementById("pauseBtn").classList.remove("hidden");
+        document.getElementById("creditsText").classList.add("hidden");
+    }
+
+    function startGame() { currentRunLevel = 1; setScene("run"); loadLevel(1); }
+
+    function deathReset() {
+        if (isRespawning) return;
+        isRespawning = true;
+        gameState = "pause";
+        playSound('death');
+
+        let shakeInt = setInterval(()=> { camera.x += (Math.random()-0.5)*20; }, 20);
+
+        setTimeout(() => {
+            clearInterval(shakeInt);
+            // Меню после смерти с возможностью вернуться домой
+            showModal("💀 ПОТРАЧЕНО", `Ты разбился на уровне ${currentRunLevel}.\nЧто делаем дальше?`, [
+                { text: "🏠 В МЕНЮ", action: () => { setScene("menu"); } },
+                { text: "🔄 РЕСТАРТ", action: () => { loadLevel(currentRunLevel); } }
+            ]);
+        }, 450);
+    }
+
+    function updateRun() {
+        if (!currentLevelData || levelCompleted || isRespawning || gameState !== "play") return;
+
+        player.x += currentSpeed;
+        camera.x = player.x - 250; // Камера фиксированно держит игрока слева
+
+        // Красивые трейлы с учетом редкости скина
+        if (Math.random() > 0.3) {
+            let skin = allSkins[equipped] || allSkins["cat"];
+            let tColor = "#ccc"; // Обычный
+            if (skin.rarity === "legendary") tColor = "gold";
+            else if (skin.rarity === "epic") tColor = "#aa44ff";
+            else if (skin.rarity === "rare") tColor = "#44aaff";
+            if (gameMode === 'ship') tColor = "#ffaa44";
+
+            trails.push({x: player.x, y: player.y, alpha: 1, size: gameMode==='ball' ? 15 : 20, color: tColor});
+        }
+        for(let i=trails.length-1; i>=0; i--) {
+            trails[i].alpha -= 0.05; trails[i].size *= 0.95;
+            if(trails[i].alpha <= 0) trails.splice(i, 1);
+        }
+
+        if (currentLevelData.isTraining && player.x > 640 && !currentLevelData._trained) {
+            currentLevelData._trained = true;
+            addCoins(20); playSound('coin');
+            showModal("🎉 ОТЛИЧНО!", "Ты перепрыгнул шип и получил 20 монет!\nДвигаем дальше.", [
+                { text: "В БОЙ!", action: () => {} }
+            ]);
+        }
+
+        if (gameMode === "ship") {
+            player.vy += shipGravity; player.y += player.vy;
+            if (player.y >= 335) { player.y = 335; if (player.vy > 0) player.vy = 0; }
+            if (player.y <= 40) { player.y = 40; if (player.vy < 0) player.vy = 0; }
+
+            for (let np of currentLevelData.narrowPassages) {
+                if (Math.abs(player.x - np.x) < np.width / 2 + 15) {
+                    let topWall = np.gapY - np.gapHeight / 2;
+                    let bottomWall = np.gapY + np.gapHeight / 2;
+                    if (player.y < topWall + 10 || player.y > bottomWall - 10) { deathReset(); return; }
+                }
+            }
+        } else {
+            player.vy += playerGravity; player.y += player.vy;
+            if (player.y >= 340) {
+                player.y = 340; player.vy = 0; player.onGround = true;
+                doubleJumpAvailable = true; doubleJumpUsed = false;
+            } else {
+                player.onGround = false;
+                if (!doubleJumpUsed && !doubleJumpAvailable) doubleJumpAvailable = true;
+            }
+        }
+
+        if (doubleJumpEffectTimer > 0) doubleJumpEffectTimer--;
+
+        for (let c of currentLevelData.coins) {
+            if (!c.collected && Math.hypot(player.x - c.x, player.y - c.y) < COIN_HITBOX) {
+                c.collected = true; addCoins(10); playSound('coin');
+            }
+        }
+
+        for (let s of currentLevelData.spikes) if (Math.abs(player.x - s.x) < SPIKE_HITBOX && Math.abs(player.y - s.y) < SPIKE_HITBOX) { deathReset(); return; }
+        for (let s of currentLevelData.topSpikes) if (Math.abs(player.x - s.x) < SPIKE_HITBOX && Math.abs(player.y - s.y) < SPIKE_HITBOX) { deathReset(); return; }
+        for (let b of currentLevelData.bombs) if (Math.abs(player.x - b.x) < 26 && Math.abs(player.y - b.y) < 26) { deathReset(); return; }
+
+        for (let p of currentLevelData.portals) {
+            if (p.active && !p.used && Math.abs(player.x - p.x) < PORTAL_HITBOX && Math.abs(player.y - p.y) < PORTAL_HITBOX) {
+                p.used = true; playSound('jump');
+                if (p.type === "flip") { playerGravity *= -1; shipGravity *= -1; shipUpForce *= -1; }
+                else if (p.type === "speed") { currentSpeed *= p.boost; trails = []; }
+            }
+        }
+
+        if (player.x >= currentLevelData.length && !levelCompleted) {
+            levelCompleted = true;
+            let reward = 10 + currentRunLevel * 5;
+            addCoins(reward); playSound('coin');
+            currentRunLevel++;
+            showModal("🏁 ФИНИШ!", `Уровень пройден!\nНаграда: +${reward}💰`, [
+                { text: "🏠 В МЕНЮ", action: () => { setScene("menu"); } },
+                { text: "СЛЕДУЮЩИЙ ➡️", action: () => { loadLevel(currentRunLevel); } }
+            ]);
+        }
+    }
+
+    function drawRun() {
+        if (!currentLevelData) return;
+
+        ctx.fillStyle = currentLevelData.bgColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "rgba(255,255,255,0.05)";
+        for(let i=0; i<20; i++) {
+            let bgX = (i * 100 - camera.x * 0.2) % canvas.width;
+            if(bgX < 0) bgX += canvas.width;
+            ctx.beginPath(); ctx.arc(bgX, (i*37)%canvas.height, 2, 0, Math.PI*2); ctx.fill();
+        }
+
+        if (okupActive) { ctx.globalAlpha = 0.1; ctx.fillStyle = "#aaffaa"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.globalAlpha = 1; }
+
+        ctx.fillStyle = "#111118"; ctx.fillRect(0, 360, canvas.width, canvas.height - 360);
+        ctx.fillStyle = "#ffaa44"; ctx.fillRect(0, 360, canvas.width, 4);
+        ctx.fillStyle = "#0a0a12"; ctx.fillRect(0, 0, canvas.width, 60);
+        ctx.fillStyle = "#ffaa44"; ctx.fillRect(0, 56, canvas.width, 4);
+
+        if (currentLevelData.narrowPassages) {
+            for (let np of currentLevelData.narrowPassages) {
+                let screenX = np.x - camera.x;
+                if(screenX < -100 || screenX > canvas.width+100) continue;
+                ctx.fillStyle = "rgba(40, 20, 20, 0.8)";
+                let topY = np.gapY - np.gapHeight/2;
+                let botY = np.gapY + np.gapHeight/2;
+                ctx.fillRect(screenX - np.width/2, 60, np.width, topY - 60);
+                ctx.fillRect(screenX - np.width/2, botY, np.width, 360 - botY);
+                ctx.fillStyle = "#ff5555";
+                ctx.fillRect(screenX - np.width/2, topY-2, np.width, 4);
+                ctx.fillRect(screenX - np.width/2, botY-2, np.width, 4);
+            }
+        }
+
+        ctx.fillStyle = "#ff3333";
+        for (let s of currentLevelData.spikes) {
+            let sx = s.x - camera.x;
+            if(sx > -50 && sx < canvas.width+50) {
+                ctx.beginPath(); ctx.moveTo(sx-14, s.y); ctx.lineTo(sx, s.y-24); ctx.lineTo(sx+14, s.y); ctx.fill();
+            }
+        }
+        ctx.fillStyle = "#ff5555";
+        for (let s of currentLevelData.topSpikes) {
+            let sx = s.x - camera.x;
+            if(sx > -50 && sx < canvas.width+50) {
+                ctx.beginPath(); ctx.moveTo(sx-14, s.y+24); ctx.lineTo(sx, s.y); ctx.lineTo(sx+14, s.y+24); ctx.fill();
+            }
+        }
+
+        ctx.font = "28px Arial";
+        for (let b of currentLevelData.bombs) {
+            let bx = b.x - camera.x;
+            if(bx > -50 && bx < canvas.width+50) ctx.fillText("💣", bx-14, b.y+10 + Math.sin(Date.now()/150)*5);
+        }
+
+        for (let p of currentLevelData.portals) {
+            if (p.active && !p.used) {
+                let px = p.x - camera.x;
+                if(px > -50 && px < canvas.width+50) {
+                    ctx.font = "36px Arial";
+                    ctx.fillText(p.type === "flip" ? "🌀" : "⚡", px-18, p.y+12);
+                }
+            }
+        }
+
+        ctx.font = "28px Arial";
+        for (let c of currentLevelData.coins) {
+            if (!c.collected) {
+                let cx = c.x - camera.x;
+                if(cx > -50 && cx < canvas.width+50) {
+                    ctx.globalAlpha = 0.8 + Math.sin(Date.now()/200)*0.2;
+                    ctx.fillText("💰", cx-14, c.y+10 + Math.sin(Date.now()/150)*5);
+                    ctx.globalAlpha = 1;
+                }
+            }
+        }
+
+        for(let t of trails) {
+            let tx = t.x - camera.x;
+            ctx.globalAlpha = t.alpha;
+            ctx.fillStyle = t.color; // Цвет зависит от редкости скина!
+            ctx.beginPath(); ctx.arc(tx, t.y, t.size/2, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        let skin = allSkins[equipped] || allSkins["cat"];
+        let emoji = cursedBallMode ? "🎱" : (gameMode === "ship" ? "🚀" : skin.emoji);
+
+        ctx.save();
+        let px = player.x - camera.x;
+        ctx.translate(px, player.y);
+        if (gameMode === "ball") ctx.rotate((player.x % 100) / 100 * Math.PI * 2);
+        else ctx.rotate(player.vy * 0.05);
+
+        ctx.font = "34px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(emoji, 0, 0);
+        ctx.restore();
+
+        let finX = currentLevelData.length - camera.x;
+        if (finX < canvas.width + 100) {
+            ctx.fillStyle = "rgba(0, 255, 170, 0.4)"; ctx.fillRect(finX, 60, 20, 300);
+            ctx.fillStyle = "white"; ctx.font = "bold 30px Arial"; ctx.fillText("🏁", finX-5, 200);
+        }
+    }
+
+    function renderShop() {
+        let cont = document.getElementById("shopSkinsList");
+        cont.innerHTML = "";
+        let count = 0;
+        for (let skin of fullSkinList) {
+            if (!skins.includes(skin.id) && count < 60) {
+                let div = document.createElement("div");
+                div.className = `skin-card rarity-${skin.rarity}`; // Применяем стиль редкости
+                div.innerHTML = `<div class="emoji">${skin.emoji}</div><div class="name">${skin.name}</div><div class="price">${skin.price} 💰</div>`;
+                div.onclick = () => buySkin(skin.id, skin.price);
+                cont.appendChild(div);
+                count++;
+            }
+        }
+    }
+    function buySkin(id, price) {
+        if (coins >= price) {
+            coins -= price; skins.push(id); saveData(); updateUI(); renderShop();
+            showModal("✅ УСПЕШНО", "Скин добавлен в инвентарь!", [{text: "КРУТО", action: null}]);
+        } else {
+            showModal("❌ НЕ ХВАТАЕТ", `Нужно еще ${price - coins} монет.`, [{text: "ОК", action: null}]);
+        }
+    }
+
+    function renderMySkinsFull() {
+        let cont = document.getElementById("mySkinsListFull");
+        cont.innerHTML = "";
+        for (let id of skins) {
+            let s = allSkins[id];
+            if (s) {
+                let div = document.createElement("div");
+                div.className = `my-skin-item rarity-${s.rarity} ` + (equipped === id ? "equipped" : "");
+                div.innerHTML = `<span style="font-size:24px">${s.emoji}</span> <span style="flex-grow:1">${s.name}</span> ${equipped === id ? "<b>✓ ВЫБРАНО</b>" : ""}`;
+                div.onclick = () => { equipped = id; saveData(); renderMySkinsFull(); };
+                cont.appendChild(div);
+            }
+        }
+    }
+
+    function renderCraftAvailable() {
+        let cont = document.getElementById("craftAvailableList");
+        cont.innerHTML = "";
+        let avail = skins.filter(id => id !== "cat");
+        if(avail.length === 0) {
+            cont.innerHTML = "<p style='color:#888; text-align:center;'>У тебя пока нет скинов для крафта.</p>";
+            return;
+        }
+        for (let id of avail) {
+            let s = allSkins[id];
+            let div = document.createElement("div");
+            div.className = `skin-card rarity-${s.rarity}`;
+            div.innerHTML = `<div class="emoji">${s.emoji}</div><div class="name">${s.name}</div>`;
+            if (craftSelected.includes(id)) div.style.border = "3px solid #00ffaa";
+            div.onclick = () => toggleCraftSelection(id);
+            cont.appendChild(div);
+        }
+    }
+
+    function toggleCraftSelection(id) {
+        if (craftSelected.includes(id)) craftSelected = craftSelected.filter(i => i !== id);
+        else if (craftSelected.length < 3) craftSelected.push(id);
+        else return showModal("СТОП", "Для крафта нужно ровно 3 скина.", [{text:"ПОНЯЛ", action:null}]);
+        updateCraftSelectedUI(); renderCraftAvailable();
+    }
+
+    function updateCraftSelectedUI() {
+        let cont = document.getElementById("craftSelectedArea");
+        if (craftSelected.length === 0) {
+            cont.innerHTML = "<span style='color:#777'>Нажми на скин внизу, чтобы добавить</span>";
+        } else {
+            cont.innerHTML = "";
+            for (let id of craftSelected) {
+                let s = allSkins[id];
+                cont.innerHTML += `<span class="craft-slot rarity-${s.rarity}">${s.emoji}</span> `;
+            }
+            if (craftSelected.length === 3) {
+                let btn = document.createElement("button");
+                btn.innerText = "✨ СКРАФТИТЬ ✨";
+                btn.style.background = "linear-gradient(135deg, #aa00ff, #5500ff)";
+                btn.onclick = () => {
+                    craftSelected.forEach(id => skins = skins.filter(s => s !== id));
+                    let available = fullSkinList.filter(s => s.id !== "cat" && !skins.includes(s.id));
+                    if (available.length === 0) available = fullSkinList;
+                    let newSkin = available[Math.floor(Math.random() * available.length)];
+                    skins.push(newSkin.id); craftSelected = []; saveData();
+                    showModal("✨ НОВЫЙ СКИН! ✨", `Крафт успешен!\nТвоя новая вещь:\n\n${newSkin.emoji} ${newSkin.name}`, [{text:"ЗАБРАТЬ", action:null}]);
+                    renderCraftAvailable(); updateCraftSelectedUI();
+                };
+                cont.appendChild(document.createElement("br"));
+                cont.appendChild(btn);
+            }
+        }
+    }
+
+    function setScene(s) {
+        scene = s;
+        document.getElementById("menu").classList.add("hidden");
+        document.getElementById("shopScene").classList.add("hidden");
+        document.getElementById("craftScene").classList.add("hidden");
+        document.getElementById("mySkinsScene").classList.add("hidden");
+        document.getElementById("levelInfo").classList.add("hidden");
+        document.getElementById("pauseBtn").classList.add("hidden");
+
+        if (s === "menu") {
+            document.getElementById("menu").classList.remove("hidden");
+            document.getElementById("creditsText").classList.remove("hidden");
+            updateUI();
+        }
+        if (s === "shop") { document.getElementById("shopScene").classList.remove("hidden"); renderShop(); updateUI(); }
+        if (s === "craft") { document.getElementById("craftScene").classList.remove("hidden"); craftSelected=[]; renderCraftAvailable(); updateCraftSelectedUI(); }
+        if (s === "mySkins") { document.getElementById("mySkinsScene").classList.remove("hidden"); renderMySkinsFull(); }
+    }
+
+    function pauseGame() {
+        if (scene === "run" && !isRespawning) {
+            gameState = gameState === "play" ? "pause" : "play";
+            if (gameState === "pause") {
+                showModal("⏸ ПАУЗА", "Отдохни немного", [
+                    { text: "🏠 В МЕНЮ", action: () => { setScene("menu"); } },
+                    { text: "▶️ ПРОДОЛЖИТЬ", action: () => { gameState = "play"; } }
+                ]);
+            }
+        }
+    }
+
+    document.getElementById("startBtn").addEventListener("click", () => { initAudio(); startGame(); });
+    document.getElementById("shopBtn").addEventListener("click", () => setScene("shop"));
+    document.getElementById("craftBtn").addEventListener("click", () => setScene("craft"));
+    document.getElementById("mySkinsBtn").addEventListener("click", () => setScene("mySkins"));
+
+    function handleAction() {
+        initAudio();
+        if (scene === "run" && gameState === "play" && !levelCompleted && !isRespawning) {
+            if (gameMode === "ball") {
+                if (player.onGround) {
+                    player.vy = -10.5; doubleJumpAvailable = false; doubleJumpUsed = false; playSound('jump');
+                }
+                else if (doubleJumpAvailable && !doubleJumpUsed) {
+                    player.vy = -9.5; doubleJumpUsed = true; doubleJumpAvailable = false; doubleJumpEffectTimer = 15; playSound('jump');
+                }
+            } else if (gameMode === "ship") {
+                player.vy = shipUpForce; playSound('jump');
+            }
+        }
+    }
+
+    window.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button") || e.target.closest(".ui:not(#customModal.hidden)")) return;
+        handleAction();
+    });
+    canvas.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        handleAction();
+    }, {passive: false});
+
+    function draw() {
+        if (scene === "run") drawRun();
+        else {
+            ctx.fillStyle = "#0a0f1e"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "rgba(255, 170, 68, 0.1)";
+            ctx.beginPath(); ctx.arc(canvas.width/2, canvas.height/2, 150 + Math.sin(Date.now()/500)*20, 0, Math.PI*2); ctx.fill();
+        }
+    }
+    function update() { if (scene === "run") updateRun(); }
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+    loop();
+</script>
+</body>
+</html>
